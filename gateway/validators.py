@@ -1,4 +1,4 @@
-from pydantic import BaseModel, Field, validator, ValidationError
+from pydantic import BaseModel, Field, field_validator, ValidationError
 from typing import Optional, List, Dict, Any
 from enum import Enum
 
@@ -11,7 +11,8 @@ class AuthLoginRequest(BaseModel):
     email: str = Field(..., min_length=1)
     password: str = Field(..., min_length=1)
     
-    @validator('email')
+    @field_validator('email')
+    @classmethod
     def validate_email(cls, v):
         if '@' not in v:
             raise ValueError('Invalid email format')
@@ -22,7 +23,8 @@ class AuthRegisterRequest(BaseModel):
     email: str = Field(..., min_length=1)
     password: str = Field(..., min_length=5)
     
-    @validator('email')
+    @field_validator('email')
+    @classmethod
     def validate_email(cls, v):
         if '@' not in v:
             raise ValueError('Invalid email format')
