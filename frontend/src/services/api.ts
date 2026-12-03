@@ -175,17 +175,6 @@ export const verifyBlockchainHash = async (hash: string): Promise<boolean> => {
   }
 }
 
-// summary AI API - via gateway
-export const generateSummary = async (harvestData: any): Promise<string> => {
-  const response = await gateway.post('/summary', harvestData)
-
-  if (response.data.data.metadata.fallback_mode === true) {
-    return 'Falha ao gerar resumo com IA, tente novamente mais tarde.'
-  }
-
-  return response.data.data.data.summary
-}
-
 // auth API - matches backend endpoints
 export const login = async (credentials: LoginCredentials): Promise<AuthResponse> => {
   const response = await gateway.post('/auth/login', credentials)

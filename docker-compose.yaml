@@ -64,13 +64,11 @@ services:
         environment:
             - AUTH_API_URL=http://auth-ms:3333
             - BLOCKCHAIN_API_URL=http://blockchain-ms:5001
-            - SUMMARY_API_URL=http://summary-ai-ms:5000
             - API_GATEWAY_PORT=5002
             - API_GATEWAY_HOST=0.0.0.0
         depends_on:
             - auth-ms
             - blockchain-ms
-            - summary-ai-ms
         restart: unless-stopped
         networks:
             - internal
@@ -142,63 +140,7 @@ services:
         networks:
             - internal
 
-
-    #
-    # summary-ai ms
-    #
-    summary-ai-ms:
-        build: ./summary-ai
-        container_name: coffeechain-summary-ai-ms
-        # ports:
-        #     - "5000:5000"
-        environment:
-            - OLLAMA_URL=http://summary-ai-ms-ollama:11434
-            - AUTH_API_URL=http://auth-ms:3333
-            - OLLAMA_MODEL=llama3.2:1b
-        depends_on:
-            summary-ai-ms-ollama-init:
-                condition: service_completed_successfully
-        restart: unless-stopped
-        networks:
-            - internal
-
-    summary-ai-ms-ollama:
-        image: ollama/ollama:latest
-        container_name: coffeechain-summary-ai-ms-ollama
-        # ports:
-        #     - "11434:11434"
-        environment:
-            - OLLAMA_HOST=0.0.0.0:11434
-            - OLLAMA_LOG_LEVEL=info
-            - OLLAMA_CONTEXT_LENGTH=2048
-        volumes:
-            - ollama_data:/root/.ollama
-        mem_limit: 4g
-        restart: unless-stopped
-        # ativate nvidia gpu
-        # deploy:
-        #     resources:
-        #         reservations:
-        #             devices:
-        #               - driver: nvidia
-        #                 count: all 
-        #                 capabilities: [gpu]
-        networks:
-            - internal
-
-    summary-ai-ms-ollama-init:
-        image: curlimages/curl:latest
-        container_name: coffeechain-summary-ai-ms-ollama-init
-        env_file:
-            - ./summary-ai/.env
-        entrypoint: >
-            sh -c "curl -X POST http://summary-ai-ms-ollama:11434/api/pull -d '{\"name\":\"llama3.2:1b\"}' && echo Model loaded"
-        restart: on-failure
-        networks:
-            - internal
-
 volumes:
-    ollama_data:
     auth_postgres_data:
     blockchain_data:
     blockchain_postgres_data:

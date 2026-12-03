@@ -1,10 +1,9 @@
 import { useState } from 'react'
 import { motion } from 'framer-motion'
-import { Search, MapPin, Calendar, User, Package, Award, AlertCircle, Sparkles, X } from 'lucide-react'
-import ReactMarkdown from "react-markdown";
+import { Search, MapPin, Calendar, User, Package, Award, AlertCircle } from 'lucide-react'
 import Button from '../components/Button/Button'
 import Card from '../components/Card/Card'
-import { trackCoffee, generateSummary } from '../services/api'
+import { trackCoffee } from '../services/api'
 import './Track.css'
 
 const Track = () => {
@@ -12,9 +11,6 @@ const Track = () => {
   const [coffeeData, setCoffeeData] = useState<any>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [summaryLoading, setSummaryLoading] = useState(false)
-  const [summary, setSummary] = useState<string | null>(null)
-  const [showSummary, setShowSummary] = useState(false)
 
   const handleTrack = async () => {
     if (!trackingCode.trim()) return
@@ -22,8 +18,6 @@ const Track = () => {
     setLoading(true)
     setError(null)
     setCoffeeData(null)
-    setSummary(null)
-    setShowSummary(false)
     
     try {
       const data = await trackCoffee(trackingCode.trim())
@@ -32,31 +26,6 @@ const Track = () => {
       setError(err?.message || 'Safra não encontrada. Verifique o código e tente novamente.')
     } finally {
       setLoading(false)
-    }
-  }
-
-  const handleGenerateSummary = async () => {
-    if (!coffeeData) return
-    setSummaryLoading(true)
-    setError(null)
-    try {
-    const response = await generateSummary({
-        farm_name: coffeeData.farm_name,
-        location: coffeeData.location,
-        harvest_date: coffeeData.harvest_date,
-        coffee_variety: coffeeData.coffee_variety,
-        altitude: coffeeData.altitude,
-        coffee_bags: coffeeData.coffee_bags || 0,
-        processing_method: coffeeData.processing_method,
-        certifications: coffeeData.certifications || [],
-        notes: coffeeData.notes || ''
-    })
-        setSummary(response)
-        setShowSummary(true)
-    } catch (err: any) {
-        setError(err?.message || 'Erro ao gerar resumo')
-    } finally {
-        setSummaryLoading(false)
     }
   }
 
@@ -131,37 +100,9 @@ const Track = () => {
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2rem' }}>
                 <h2 className="track-results__title">Informações do Café</h2>
-                <Button 
-                  variant="primary"
-                  onClick={handleGenerateSummary}
-                  disabled={summaryLoading}
-                >
-                  <Sparkles size={18} />
-                  {summaryLoading ? 'Gerando Resumo...' : 'Gerar Resumo IA'}
-                </Button>
               </div>
 
               <div className="track-results__grid">
-                  {showSummary && summary && (
-                    <Card className="summary-card">
-                        <div className="summary-card__header">
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                            <Sparkles size={24} style={{ color: '#8b4513' }} />
-                            <h3>Resumo IA da Safra</h3>
-                        </div>
-                        <button
-                            onClick={() => setShowSummary(false)}
-                            className="summary-card__close"
-                        >
-                            <X size={20} />
-                        </button>
-                        </div>
-                        <div className="summary-card__content">
-                        <ReactMarkdown>{summary}</ReactMarkdown>
-                        </div>
-                    </Card>
-                )}
-
                     <Card>
                     <div className="info-card">
                         <div className="info-card__icon">

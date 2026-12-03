@@ -1,13 +1,11 @@
 from flask import Blueprint, jsonify
 from services.auth_service import AuthService
 from services.blockchain_service import BlockchainService
-from services.summary_service import SummaryService
 
 health_bp = Blueprint('health', __name__, url_prefix='/health')
 
 auth_service = AuthService()
 blockchain_service = BlockchainService()
-summary_service = SummaryService()
 
 @health_bp.route('', methods=['GET'])
 def health_check():
@@ -21,8 +19,7 @@ def dependencies_health():
     status = {
         'gateway': 'ok',
         'auth': 'unknown',
-        'blockchain': 'unknown',
-        'summary': 'unknown'
+        'blockchain': 'unknown'
     }
     
     auth_success, _, _ = auth_service.verify_token('test')
@@ -30,8 +27,5 @@ def dependencies_health():
     
     blockchain_success, _, _ = blockchain_service.validate_blockchain()
     status['blockchain'] = 'ok' if blockchain_success else 'unreachable'
-    
-    summary_success, _, _ = summary_service.health_check()
-    status['summary'] = 'ok' if summary_success else 'unreachable'
     
     return jsonify(status), 200
