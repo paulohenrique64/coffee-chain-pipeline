@@ -1,5 +1,9 @@
 .venv
-TODO
 .vscode
 docs-devops
 .env
+node_modules/
+__pycache__/
+.pytest_cache/
+coverage/
+*.py[cod]

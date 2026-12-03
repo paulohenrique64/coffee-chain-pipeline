@@ -2,9 +2,9 @@
   <img src="/frontend/assets/logo.png" alt="CoffeeChain Logo" width="200"/>
 </div>
 
-# coffee-chain
+# CoffeeChain
 
-Repositório para o ground-breaking, job-getter, interviewer-impresser "coffee-chain", a solução de alunos da UFLA para a rastreabilidade embutida em plantio de café no Brasil.
+Plataforma desenvolvida por alunos da UFLA para registrar e consultar a rastreabilidade de safras de café no Brasil.
 
 <div align="center">
   <img src="/frontend/assets/gif-coffee-chain.gif" alt="CoffeeChain Demo" width="500"/>
@@ -347,7 +347,7 @@ flowchart LR
 
 ## Visão Final (Pós-Modelagem)
 
-Arquitetura no Docker Compose (os mesmos serviços rodam no Kubernetes e no Nomad, ver [Deploy](#deploy)):
+Arquitetura no Docker Compose. O backend também roda no Kubernetes e no Nomad; o frontend faz parte do deploy Kubernetes (ver [Deploy](#deploy)):
 
 ```mermaid
 flowchart LR
@@ -401,18 +401,5 @@ Essas medidas reduzem riscos de uso inadequado, falhas de autenticação e alter
 ---
 
 ## Autoria
-
-<div align="center">
-  <img src="docs/authors.png" alt="authors" usemap="#workmap" width="800" data-disable-hover-zoom data-image-zoom-disabled>
-  <!-- none of this map works, as github has made a full-size invisible, clickable layer over any images you upload :( -->
-</div>
-
-<map name="workmap">
-  <area shape="rect" coords="45,75,155,105" alt="isac" href="https://github.com/isaccunha">
-  <area shape="rect" coords="200,65,340,95" alt="paulo" href="https://github.com/paulohenrique64">
-  <area shape="rect" coords="360,30,530,60" alt="otavio" href="https://github.com/otaviosbampato">
-  <area shape="rect" coords="610,65,770,95" alt="gabriel" href="https://github.com/gabrielzinCoelho">
-</map>
-<br/>
 
 [Gabriel Coelho Costa](https://github.com/gabrielzinCoelho)<br>[Isac Gonçalves Cunha](https://github.com/isaccunha)<br>[Otávio Sbampato](https://github.com/otaviosbampato)<br>[Paulo Henrique Ribeiro Alves](https://github.com/paulohenrique64)
