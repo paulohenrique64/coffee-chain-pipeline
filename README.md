@@ -12,26 +12,99 @@ Repositório para o ground-breaking, job-getter, interviewer-impresser "coffee-c
 
 ---
 
+![CI/CD](https://github.com/paulohenrique64/coffee-chain-pipeline/actions/workflows/ci-cd.yml/badge.svg)
+
+> Trabalho final de **DevOps (GCC270 — UFLA)**: microsserviços com pipeline CI/CD (teste → build → deploy),
+> manifestos Kubernetes e job Nomad. Versão atual: ver [`VERSION`](VERSION).
+
+| Item | Onde |
+|---|---|
+| Pipeline CI/CD | [`.github/workflows/ci-cd.yml`](.github/workflows/ci-cd.yml) |
+| Manifestos Kubernetes | [`k8s/`](k8s/) |
+| Job Nomad | [`nomad/coffee-chain.nomad.hcl`](nomad/coffee-chain.nomad.hcl) |
+| Scripts (chaves, deploy, smoke test) | [`scripts/`](scripts/) |
+| Imagens publicadas | `ghcr.io/paulohenrique64/coffee-chain-pipeline/{auth-ms,gateway,blockchain-ms,frontend}` |
+
 ## Como rodar
-
-A aplicação pode ser executada inteiramente via Docker Compose, que sobe todos os microsserviços, bancos de dados e o frontend.
-
-#### Linux / Windows 10+
-Na raiz do projeto, execute:
-
-```bash
-docker compose build --no-cache
-docker compose up
-```
-
-Isso irá:
-- Construir todas as imagens dos microsserviços,
-- Baixar as dependências necessárias,
-- Iniciar os containers necessários para a execução.
 
 ### Pré-requisitos
 
-- Docker e Docker Compose instalados
+- Docker 24+ e Docker Compose v2
+- `openssl` e `python3` (usados pelos scripts)
+- Para Kubernetes: `kind` 0.20+ e `kubectl` 1.28+ · Para Nomad: `nomad` 1.9+
+
+### 1. Docker Compose (desenvolvimento)
+
+```bash
+./scripts/gerar-chaves.sh      # gera o par RS256 do JWT em .env (ignorado pelo git)
+docker compose up -d --build
+./scripts/smoke-test.sh        # login, cria e consulta uma safra via http://localhost/api
+```
+
+Frontend em <http://localhost>. Usuários de exemplo (seed): `janedoe@example.com` (INSPECTOR) e
+`johndoe@example.com` (BUYER), senha `pass123`.
+
+### 2. Kubernetes (kind)
+
+```bash
+kind create cluster --config k8s/kind-config.yaml
+./scripts/deploy-k8s.sh        # ingress-nginx + Secret + kubectl apply -k + rollout status (tag = VERSION)
+./scripts/smoke-test.sh http://localhost/api
+```
+
+As imagens vêm do GHCR. Se os pacotes estiverem privados, exporte `GHCR_USER` e `GHCR_TOKEN`
+(token com `read:packages`) antes do deploy para criar o `imagePullSecret`.
+
+### 3. Nomad
+
+```bash
+sudo nomad agent -dev -bind=0.0.0.0 -network-interface=<sua-interface> &   # ex.: eth0
+./scripts/deploy-nomad.sh      # Nomad Variables + nomad job run (tag = VERSION)
+./scripts/smoke-test.sh http://<ip-da-interface>:5002/api
+```
+
+## Pipeline CI/CD
+
+```
+test-python (gateway, blockchain) ─┐
+                                   ├─► build (4 imagens → GHCR) ─┬─► deploy-k8s   (kind + smoke test)
+test-auth (auth-ms) ───────────────┘                             └─► deploy-nomad (nomad -dev + smoke test)
+```
+
+| Etapa | Job | O que faz |
+|---|---|---|
+| Teste | `test-python`, `test-auth` | pytest (gateway, blockchain) e Jest (auth-ms), nas mesmas versões de Python/Node das imagens |
+| Build | `build` (matrix) | `docker/build-push-action` com cache do GHA; publica no GHCR com a tag do `VERSION` e a tag imutável `sha-<commit>` |
+| Deploy | `deploy-k8s` | sobe um cluster kind no runner, aplica `k8s/` com a tag `sha-<commit>`, espera os rollouts e roda o smoke test pelo Ingress |
+| Deploy | `deploy-nomad` | sobe `nomad agent -dev` no runner, grava segredos em Nomad Variables, `nomad job run` e smoke test no gateway |
+
+- **Pull request:** roda teste e build (sem publicar). **Push na `main`:** teste → build/push → deploy.
+- **Segredos:** nenhum segredo versionado. As chaves JWT e a senha do banco são geradas no próprio job
+  (`scripts/gerar-chaves.sh`) e entram como Secret (K8s) ou Nomad Variable. O GHCR usa o `GITHUB_TOKEN`.
+- **Build once, deploy many:** os dois deploys usam exatamente a imagem `sha-<commit>` publicada no build.
+
+## Deploy
+
+### Kubernetes (`k8s/`)
+
+| Arquivo | Objetos |
+|---|---|
+| `namespace.yaml`, `configmap.yaml` | Namespace `coffee-chain` e configuração não sensível (`envFrom`) |
+| `postgres-auth.yaml`, `postgres-blockchain.yaml` | StatefulSet + Service headless, `volumeClaimTemplates`, probes `pg_isready` |
+| `auth-ms.yaml` | Deployment (initContainer espera o banco, startup/readiness/liveness), Service |
+| `blockchain-ms.yaml` | Deployment com 1 réplica e `Recreate` (estado em disco), PVC, Service |
+| `gateway.yaml` | Deployment com 2 réplicas, readiness em `/api/health/dependencies`, liveness em `/api/health` |
+| `frontend.yaml`, `ingress.yaml` | nginx com o React; Ingress `/api` → gateway e `/` → frontend |
+| `kustomization.yaml` | junta tudo e define a tag das imagens |
+
+Todos os containers têm `requests`/`limits`. O Secret real (`coffee-chain-secrets`) é criado pelo script; `secret.example.yaml` mostra só o formato.
+
+### Nomad (`nomad/coffee-chain.nomad.hcl`)
+
+Um job `service` com 5 grupos (2 PostgreSQL, auth-ms, blockchain-ms, gateway), driver `docker`, descoberta de
+serviços nativa (`provider = "nomad"` + `nomadService` nos templates), health checks HTTP/TCP, segredos em
+Nomad Variables (`nomadVar`), `update` com `auto_revert`, `restart` com retentativas e `resources` em todas as tasks.
+A tag da imagem entra por `-var versao=...`. O frontend fica de fora do Nomad (a API do job é exposta em `:5002/api`).
 
 ---
 

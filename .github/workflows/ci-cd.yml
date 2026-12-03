@@ -1,0 +1,195 @@
+# Pipeline CI/CD do coffee-chain
+#
+#   test-python (gateway, blockchain) ─┐
+#                                      ├─► build (4 imagens → GHCR) ─┬─► deploy-k8s   (kind + smoke test)
+#   test-auth (auth-ms) ───────────────┘                             └─► deploy-nomad (nomad -dev + smoke test)
+#
+# Pull request: roda testes e build (sem publicar). Push na main: publica e faz o deploy.
+name: CI/CD
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md", "docs/**"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cicd-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  IMAGE_PREFIX: ghcr.io/${{ github.repository }}
+  NOMAD_VERSION: "2.1.1"
+
+jobs:
+  # ------------------------------------------------------------------ TESTE
+  test-python:
+    name: Teste (${{ matrix.service }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - service: gateway
+            python: "3.11"   # mesma versão da imagem (python:3.11-slim)
+          - service: blockchain
+            python: "3.10"   # mesma versão da imagem (python:3.10-slim)
+    defaults:
+      run:
+        working-directory: ${{ matrix.service }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: ${{ matrix.service }}/requirements*.txt
+      - run: pip install -r requirements-dev.txt
+      - run: python -m pytest -v
+
+  test-auth:
+    name: Teste (auth-ms)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: auth-ms
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "20"   # mesma versão da imagem (node:20-alpine)
+          cache: npm
+          cache-dependency-path: auth-ms/package-lock.json
+      - run: npm ci --legacy-peer-deps
+      - run: npx jest --ci
+
+  # ------------------------------------------------------------------ BUILD
+  build:
+    name: Build (${{ matrix.service }})
+    needs: [test-python, test-auth]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      matrix:
+        include:
+          - service: auth-ms
+            context: auth-ms
+          - service: gateway
+            context: gateway
+          - service: blockchain-ms
+            context: blockchain
+          - service: frontend
+            context: frontend
+    steps:
+      - uses: actions/checkout@v5
+      - name: Versão e tag imutável
+        id: meta
+        run: |
+          echo "version=$(cat VERSION)" >> "$GITHUB_OUTPUT"
+          echo "sha=sha-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@v3
+      - name: Login no GHCR
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build${{ github.event_name != 'pull_request' && ' e push' || '' }}
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          push: ${{ github.event_name != 'pull_request' }}
+          build-args: |
+            VITE_GATEWAY_API_URL=http://localhost/api
+          tags: |
+            ${{ env.IMAGE_PREFIX }}/${{ matrix.service }}:${{ steps.meta.outputs.sha }}
+            ${{ env.IMAGE_PREFIX }}/${{ matrix.service }}:${{ steps.meta.outputs.version }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=${{ steps.meta.outputs.version }}
+          cache-from: type=gha,scope=${{ matrix.service }}
+          cache-to: type=gha,scope=${{ matrix.service }},mode=max
+
+  # ------------------------------------------------------------------ DEPLOY
+  deploy-k8s:
+    name: Deploy (Kubernetes / kind)
+    needs: build
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@v5
+      - name: Cluster kind
+        uses: helm/kind-action@v1
+        with:
+          version: v0.33.0
+          cluster_name: coffee-chain
+          config: k8s/kind-config.yaml
+      - name: Deploy (kubectl apply -k)
+        env:
+          GHCR_USER: ${{ github.actor }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: ./scripts/deploy-k8s.sh "sha-${GITHUB_SHA::7}"
+      - name: Smoke test via Ingress
+        run: ./scripts/smoke-test.sh http://localhost/api
+      - name: Diagnóstico
+        if: failure()
+        run: |
+          kubectl get all -A
+          kubectl -n coffee-chain describe pods
+          kubectl -n coffee-chain logs -l 'app in (auth-ms,gateway,blockchain-ms)' --all-containers --tail=80
+
+  deploy-nomad:
+    name: Deploy (Nomad)
+    needs: build
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@v5
+      - name: Instala Nomad ${{ env.NOMAD_VERSION }}
+        run: |
+          curl -fsSLo nomad.zip "https://releases.hashicorp.com/nomad/${NOMAD_VERSION}/nomad_${NOMAD_VERSION}_linux_amd64.zip"
+          sudo unzip -o nomad.zip -d /usr/local/bin && rm nomad.zip
+          nomad version
+      - name: Baixa as imagens publicadas
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$GHCR_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          for s in auth-ms blockchain-ms gateway; do
+            docker pull "${IMAGE_PREFIX}/${s}:sha-${GITHUB_SHA::7}"
+          done
+      - name: Sobe agente Nomad (modo dev)
+        run: |
+          IFACE="$(ip route get 1.1.1.1 | awk '{for(i=1;i<=NF;i++) if($i=="dev") print $(i+1); exit}')"
+          sudo nohup nomad agent -dev -bind=0.0.0.0 -network-interface="$IFACE" > nomad.log 2>&1 &
+          for i in $(seq 1 30); do nomad node status 2>/dev/null | grep -q ready && break; sleep 2; done
+          nomad node status
+      - name: Deploy (nomad job run)
+        run: ./scripts/deploy-nomad.sh "sha-${GITHUB_SHA::7}"
+      - name: Smoke test no gateway do Nomad
+        run: |
+          IP="$(ip route get 1.1.1.1 | awk '{for(i=1;i<=NF;i++) if($i=="src") print $(i+1); exit}')"
+          ./scripts/smoke-test.sh "http://${IP}:5002/api"
+      - name: Diagnóstico
+        if: failure()
+        run: |
+          nomad job status coffee-chain || true
+          for a in $(nomad job allocs -t '{{range .}}{{.ID}} {{end}}' coffee-chain); do
+            nomad alloc status "$a" | tail -20; nomad alloc logs -stderr "$a" | tail -40 || true
+          done
+          tail -50 nomad.log
