@@ -12,3 +12,6 @@ venv/
 ENV/
 .vscode
 .idea
+tests/
+requirements-dev.txt
+.venv

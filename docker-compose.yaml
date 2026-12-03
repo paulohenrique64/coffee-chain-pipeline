@@ -92,13 +92,19 @@ services:
             - blockchain_data:/app/data
         restart: unless-stopped
         depends_on:
-            - blockchain-ms-postgres 
+            blockchain-ms-postgres:
+                condition: service_healthy
         networks:
             - internal
 
     blockchain-ms-postgres:
         image: postgres:latest  
         container_name: coffeechain-blockchain-ms-postgres
+        healthcheck:
+            test: ["CMD-SHELL", "pg_isready -U postgres"]
+            interval: 3s
+            timeout: 3s
+            retries: 20
         environment:
             - POSTGRES_DB=blockchain
             - POSTGRES_USER=postgres
@@ -119,16 +125,25 @@ services:
         container_name: coffeechain-auth-ms
         environment:
             - DATABASE_URL=postgresql://postgres:postgres@auth-ms-postgres:5432/users?schema=public
+            - JWT_PRIVATE_KEY=${JWT_PRIVATE_KEY:?rode ./scripts/gerar-chaves.sh antes do compose}
+            - JWT_PUBLIC_KEY=${JWT_PUBLIC_KEY:?rode ./scripts/gerar-chaves.sh antes do compose}
         # ports:
         #     - "3333:3333"  
         depends_on:
-            - auth-ms-postgres  
+            auth-ms-postgres:
+                condition: service_healthy
+        restart: unless-stopped
         networks:
             - internal
 
     auth-ms-postgres:
         image: postgres:latest  
         container_name: coffeechain-auth-ms-postgres
+        healthcheck:
+            test: ["CMD-SHELL", "pg_isready -U postgres"]
+            interval: 3s
+            timeout: 3s
+            retries: 20
         environment:
             - POSTGRES_DB=users
             - POSTGRES_USER=postgres

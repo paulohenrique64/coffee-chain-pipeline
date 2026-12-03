@@ -21,6 +21,12 @@ def persist():
     save_state(blockchain.export_state())
 
 
+# GET /health — liveness/readiness (não exige token nem banco)
+@bp.route("/health", methods=["GET"])
+def health():
+    return jsonify({"status": "ok", "service": "blockchain", "blocks": len(blockchain.chain)}), 200
+
+
 # POST /safra — adiciona nova safra
 @bp.route("/safra", methods=["POST"])
 @require_json

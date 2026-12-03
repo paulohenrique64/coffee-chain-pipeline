@@ -47,3 +47,16 @@ def test_restaura_estado():
 
 def test_cadeia_vazia_e_invalida():
     assert not Blockchain().chain_valid([])
+
+
+def test_endpoint_health():
+    sys.path.insert(0, str(Path(__file__).parents[1]))
+    from flask import Flask
+    from routes import bp
+
+    app = Flask(__name__)
+    app.register_blueprint(bp)
+    response = app.test_client().get("/health")
+
+    assert response.status_code == 200
+    assert response.json["status"] == "ok"

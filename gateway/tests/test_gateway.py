@@ -67,3 +67,21 @@ def test_registro(register, client):
     assert response.status_code == 200
     assert response.json["token"] == "token"
     register.assert_called_once_with("User", "user@test.com", "12345")
+
+
+@patch("routes.health_routes.requests.get")
+def test_dependencias_ok(get, client):
+    get.return_value.status_code = 200
+    response = client.get("/health/dependencies")
+    assert response.status_code == 200
+    assert response.json == {"gateway": "ok", "auth": "ok", "blockchain": "ok"}
+
+
+@patch("routes.health_routes.requests.get")
+def test_dependencias_indisponiveis(get, client):
+    import requests
+
+    get.side_effect = requests.exceptions.ConnectionError()
+    response = client.get("/health/dependencies")
+    assert response.status_code == 503
+    assert response.json["auth"] == "unreachable"
