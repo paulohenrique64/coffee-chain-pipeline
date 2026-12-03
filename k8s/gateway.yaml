@@ -1,0 +1,50 @@
+# gateway (Flask): ponto único de entrada da API, montado em /api. Stateless -> 2 réplicas.
+apiVersion: v1
+kind: Service
+metadata:
+  name: gateway
+  labels: { app: gateway }
+spec:
+  selector: { app: gateway }
+  ports:
+    - port: 80
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gateway
+  labels: { app: gateway }
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app: gateway }
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: { maxUnavailable: 0, maxSurge: 1 }
+  template:
+    metadata:
+      labels: { app: gateway }
+    spec:
+      imagePullSecrets:
+        - name: ghcr-cred
+      containers:
+        - name: gateway
+          image: ghcr.io/paulohenrique64/coffee-chain-pipeline/gateway
+          ports:
+            - name: http
+              containerPort: 5002
+          envFrom:
+            - configMapRef: { name: coffee-chain-config }
+          # liveness só olha o próprio processo; readiness exige auth e blockchain respondendo
+          readinessProbe:
+            httpGet: { path: /api/health/dependencies, port: http }
+            periodSeconds: 5
+            timeoutSeconds: 8
+          livenessProbe:
+            httpGet: { path: /api/health, port: http }
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          resources:
+            requests: { cpu: 100m, memory: 128Mi }
+            limits: { cpu: 500m, memory: 256Mi }

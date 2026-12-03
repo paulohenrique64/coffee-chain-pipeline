@@ -1,0 +1,73 @@
+# auth-ms (NestJS): emite e assina os JWT (RS256). Ao subir roda prisma migrate deploy + seed.
+apiVersion: v1
+kind: Service
+metadata:
+  name: auth-ms
+  labels: { app: auth-ms }
+spec:
+  selector: { app: auth-ms }
+  ports:
+    - port: 3333
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: auth-ms
+  labels: { app: auth-ms }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: auth-ms }
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: { maxUnavailable: 0, maxSurge: 1 }
+  template:
+    metadata:
+      labels: { app: auth-ms }
+    spec:
+      imagePullSecrets:
+        - name: ghcr-cred
+      # o CMD roda "prisma migrate deploy": espera o banco aceitar conexões antes de subir
+      initContainers:
+        - name: wait-postgres
+          image: postgres:17-alpine
+          command: ["sh", "-c", "until pg_isready -h auth-postgres -U postgres; do sleep 2; done"]
+          resources:
+            requests: { cpu: 10m, memory: 16Mi }
+            limits: { cpu: 100m, memory: 64Mi }
+      containers:
+        - name: auth-ms
+          image: ghcr.io/paulohenrique64/coffee-chain-pipeline/auth-ms
+          ports:
+            - name: http
+              containerPort: 3333
+          envFrom:
+            - configMapRef: { name: coffee-chain-config }
+          env:
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: coffee-chain-secrets, key: POSTGRES_PASSWORD }
+            - name: DATABASE_URL
+              value: postgresql://postgres:$(POSTGRES_PASSWORD)@auth-postgres:5432/users?schema=public
+            - name: JWT_PRIVATE_KEY
+              valueFrom:
+                secretKeyRef: { name: coffee-chain-secrets, key: JWT_PRIVATE_KEY }
+            - name: JWT_PUBLIC_KEY
+              valueFrom:
+                secretKeyRef: { name: coffee-chain-secrets, key: JWT_PUBLIC_KEY }
+          # migrate + seed podem levar alguns segundos: startupProbe segura as outras probes até lá
+          startupProbe:
+            httpGet: { path: /auth/public-key, port: http }
+            periodSeconds: 5
+            failureThreshold: 36
+          readinessProbe:
+            httpGet: { path: /auth/public-key, port: http }
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /auth/public-key, port: http }
+            periodSeconds: 10
+            failureThreshold: 3
+          resources:
+            requests: { cpu: 100m, memory: 256Mi }
+            limits: { cpu: "1", memory: 512Mi }

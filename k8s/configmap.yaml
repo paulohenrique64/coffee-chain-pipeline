@@ -1,0 +1,15 @@
+# Configuração não sensível compartilhada pelos microsserviços (injetada via envFrom).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: coffee-chain-config
+data:
+  AUTH_API_URL: http://auth-ms:3333
+  BLOCKCHAIN_API_URL: http://blockchain-ms:5001
+  API_GATEWAY_HOST: 0.0.0.0
+  API_GATEWAY_PORT: "5002"
+  API_PORT: "3333"
+  DB_HOST: blockchain-postgres
+  DB_PORT: "5432"
+  DB_NAME: blockchain
+  DB_USER: postgres

@@ -1,0 +1,69 @@
+# blockchain-ms (Flask): mantém a cadeia em memória e persiste em /app/data/state.json.
+# Por isso roda com 1 réplica, estratégia Recreate e um PVC próprio (duas réplicas teriam cadeias divergentes).
+apiVersion: v1
+kind: Service
+metadata:
+  name: blockchain-ms
+  labels: { app: blockchain-ms }
+spec:
+  selector: { app: blockchain-ms }
+  ports:
+    - port: 5001
+      targetPort: http
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: blockchain-data
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: blockchain-ms
+  labels: { app: blockchain-ms }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: blockchain-ms }
+  strategy:
+    type: Recreate   # o PVC é ReadWriteOnce e o estado não pode ser compartilhado
+  template:
+    metadata:
+      labels: { app: blockchain-ms }
+    spec:
+      imagePullSecrets:
+        - name: ghcr-cred
+      containers:
+        - name: blockchain-ms
+          image: ghcr.io/paulohenrique64/coffee-chain-pipeline/blockchain-ms
+          ports:
+            - name: http
+              containerPort: 5001
+          envFrom:
+            - configMapRef: { name: coffee-chain-config }
+          env:
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: coffee-chain-secrets, key: POSTGRES_PASSWORD }
+          readinessProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /health, port: http }
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          resources:
+            requests: { cpu: 100m, memory: 128Mi }
+            limits: { cpu: 500m, memory: 256Mi }
+          volumeMounts:
+            - name: data
+              mountPath: /app/data
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: blockchain-data

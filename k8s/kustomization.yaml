@@ -1,0 +1,24 @@
+# kubectl apply -k k8s/
+# O pipeline troca newTag pela tag imutável do commit (sha-<commit>).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: coffee-chain
+resources:
+  - namespace.yaml
+  - configmap.yaml
+  - postgres-auth.yaml
+  - postgres-blockchain.yaml
+  - auth-ms.yaml
+  - blockchain-ms.yaml
+  - gateway.yaml
+  - frontend.yaml
+  - ingress.yaml
+images:
+  - name: ghcr.io/paulohenrique64/coffee-chain-pipeline/auth-ms
+    newTag: 1.0.0
+  - name: ghcr.io/paulohenrique64/coffee-chain-pipeline/blockchain-ms
+    newTag: 1.0.0
+  - name: ghcr.io/paulohenrique64/coffee-chain-pipeline/gateway
+    newTag: 1.0.0
+  - name: ghcr.io/paulohenrique64/coffee-chain-pipeline/frontend
+    newTag: 1.0.0

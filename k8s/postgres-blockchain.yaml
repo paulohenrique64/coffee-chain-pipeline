@@ -1,0 +1,64 @@
+# PostgreSQL do blockchain-ms: StatefulSet com volumeClaimTemplates (cada réplica tem seu próprio PVC).
+apiVersion: v1
+kind: Service
+metadata:
+  name: blockchain-postgres
+  labels: { app: blockchain-postgres }
+spec:
+  clusterIP: None   # headless: DNS estável para o pod do StatefulSet
+  selector: { app: blockchain-postgres }
+  ports:
+    - name: postgres
+      port: 5432
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: blockchain-postgres
+spec:
+  serviceName: blockchain-postgres
+  replicas: 1
+  selector:
+    matchLabels: { app: blockchain-postgres }
+  template:
+    metadata:
+      labels: { app: blockchain-postgres }
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:17-alpine
+          ports:
+            - containerPort: 5432
+          env:
+            - name: POSTGRES_DB
+              value: blockchain
+            - name: POSTGRES_USER
+              value: postgres
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: coffee-chain-secrets, key: POSTGRES_PASSWORD }
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+          readinessProbe:
+            exec:
+              command: ["pg_isready", "-U", "postgres"]
+            periodSeconds: 5
+          livenessProbe:
+            exec:
+              command: ["pg_isready", "-U", "postgres"]
+            initialDelaySeconds: 30
+            periodSeconds: 10
+          resources:
+            requests: { cpu: 100m, memory: 128Mi }
+            limits: { cpu: 500m, memory: 256Mi }
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 1Gi
