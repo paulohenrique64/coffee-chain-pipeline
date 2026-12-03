@@ -38,7 +38,7 @@ jobs:
           - service: gateway
             python: "3.11"   # mesma versão da imagem (python:3.11-slim)
           - service: blockchain
-            python: "3.10"   # mesma versão da imagem (python:3.10-slim)
+            python: "3.11"   # mesma versão da imagem (python:3.11-slim)
     defaults:
       run:
         working-directory: ${{ matrix.service }}
@@ -62,7 +62,7 @@ jobs:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with:
-          node-version: "20"   # mesma versão da imagem (node:20-alpine)
+          node-version: "22"   # mesma versão da imagem (node:22-alpine)
           cache: npm
           cache-dependency-path: auth-ms/package-lock.json
       - run: npm ci --legacy-peer-deps

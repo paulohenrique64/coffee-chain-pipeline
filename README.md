@@ -82,6 +82,10 @@ test-auth (auth-ms) ───────────────┘            
 - **Segredos:** nenhum segredo versionado. As chaves JWT e a senha do banco são geradas no próprio job
   (`scripts/gerar-chaves.sh`) e entram como Secret (K8s) ou Nomad Variable. O GHCR usa o `GITHUB_TOKEN`.
 - **Build once, deploy many:** os dois deploys usam exatamente a imagem `sha-<commit>` publicada no build.
+- **Imagens:** Dockerfiles multi-stage (o estágio final leva só o artefato: `dist`/venv/bundle estático),
+  dependências instaladas pelo lockfile (`npm ci`), versões suportadas (Node 22, Python 3.11) e usuário
+  sem privilégios (UID numérico; no K8s, `securityContext.runAsNonRoot: true`). O frontend roda em
+  `nginx-unprivileged` na porta 8080.
 
 ## Deploy
 

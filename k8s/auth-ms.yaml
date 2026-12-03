@@ -26,6 +26,7 @@ spec:
     metadata:
       labels: { app: auth-ms }
     spec:
+      securityContext: { runAsNonRoot: true, runAsUser: 1000 }   # vale também p/ o initContainer
       imagePullSecrets:
         - name: ghcr-cred
       # o CMD roda "prisma migrate deploy": espera o banco aceitar conexões antes de subir

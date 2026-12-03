@@ -26,6 +26,7 @@ spec:
     metadata:
       labels: { app: gateway }
     spec:
+      securityContext: { runAsNonRoot: true }
       imagePullSecrets:
         - name: ghcr-cred
       containers:

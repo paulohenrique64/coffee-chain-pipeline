@@ -36,6 +36,7 @@ spec:
     metadata:
       labels: { app: blockchain-ms }
     spec:
+      securityContext: { runAsNonRoot: true, fsGroup: 10001 }   # PVC gravável pelo usuário da imagem
       imagePullSecrets:
         - name: ghcr-cred
       containers:
