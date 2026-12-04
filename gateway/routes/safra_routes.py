@@ -43,7 +43,6 @@ def create_safra():
     }), 201
 
 @safra_bp.route('/<safra_id>', methods=['GET'])
-@require_token
 def get_safra(safra_id):
     if not safra_id or not isinstance(safra_id, str) or not safra_id.strip():
         return jsonify({
