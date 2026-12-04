@@ -11,7 +11,8 @@ INGRESS_NGINX_VERSION="${INGRESS_NGINX_VERSION:-controller-v1.15.1}"
 
 echo "==> Ingress controller (ingress-nginx $INGRESS_NGINX_VERSION)"
 kubectl apply -f "https://raw.githubusercontent.com/kubernetes/ingress-nginx/${INGRESS_NGINX_VERSION}/deploy/static/provider/kind/deploy.yaml"
-kubectl -n ingress-nginx rollout status deploy/ingress-nginx-controller --timeout=180s
+kubectl -n ingress-nginx wait --for=condition=ready pod \
+  -l app.kubernetes.io/component=controller --timeout=120s
 
 echo "==> Namespace e segredos (gerados localmente, nunca versionados)"
 kubectl apply -f k8s/namespace.yaml
@@ -24,6 +25,10 @@ if [ -n "${GHCR_TOKEN:-}" ]; then
     --docker-username="${GHCR_USER:?defina GHCR_USER}" --docker-password="$GHCR_TOKEN" \
     --dry-run=client -o yaml | kubectl apply -f -
 fi
+
+echo "==> Admission webhook do Ingress"
+timeout 120s bash -c \
+  "until kubectl apply --dry-run=server -n '$NS' -f k8s/ingress.yaml >/dev/null 2>&1; do sleep 2; done"
 
 echo "==> Aplicando manifestos com a tag $TAG"
 tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT

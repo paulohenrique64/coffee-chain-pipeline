@@ -176,7 +176,7 @@ jobs:
       - name: Sobe agente Nomad (modo dev)
         run: |
           IFACE="$(ip route get 1.1.1.1 | awk '{for(i=1;i<=NF;i++) if($i=="dev") print $(i+1); exit}')"
-          sudo nohup nomad agent -dev -bind=0.0.0.0 -network-interface="$IFACE" > nomad.log 2>&1 &
+          sudo nohup nomad agent -dev -bind=0.0.0.0 -network-interface="$IFACE" -config=nomad/agent-ci.hcl > nomad.log 2>&1 &
           for i in $(seq 1 30); do nomad node status 2>/dev/null | grep -q ready && break; sleep 2; done
           nomad node status
       - name: Deploy (nomad job run)
